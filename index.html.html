@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Simulador Evolutivo — Wright–Fisher</title>
+
+<style>
+    :root{
+        --bg: #eef3ff;
+        --card: #fff;
+        --accent: #2563eb;
+        --muted: #6b7280;
+        --shadow: 0 6px 20px rgba(0,0,0,0.08);
+        --radius: 12px;
+    }
+
+    html,body{height:100%}
+    body {
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+        background: var(--bg);
+        margin: 0;
+        padding: 20px;
+        color: #0f172a;
+        -webkit-font-smoothing:antialiased;
+    }
+
+    .card {
+        background: var(--card);
+        padding: 18px;
+        border-radius: var(--radius);
+        max-width: 980px;
+        margin: 0 auto 20px auto;
+        box-shadow: var(--shadow);
+    }
+
+    .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+
+    label {
+        font-weight: 600;
+        display:block;
+        margin-top:10px;
+        margin-bottom:6px;
+    }
+
+    .row {
+        display:flex;
+        gap:8px;
+        align-items:center;
+    }
+
+    input[type="number"], input[type="text"], select {
+        width:100%;
+        padding:8px;
+        border-radius:8px;
+        border:1px solid #e6edf8;
+        background: #f8fbff;
+        box-sizing:border-box;
+    }
+
+    input[type="range"] {
+        width:100%;
+    }
+
+    .controls {
+        display:flex;
+        gap:10px;
+        flex-wrap:wrap;
+        margin-top:10px;
+    }
+
+    button {
+        background: var(--accent);
+        color: white;
+        padding: 10px 14px;
+        border: none;
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: 14px;
+    }
+
+    button.secondary {
+        background: #111827;
+    }
+
+    button.ghost {
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid rgba(37,99,235,0.12);
+    }
+
+    canvas {
+        width: 100%;
+        height: 340px;
+        background: white;
+        border: 1px solid #c9d4f5;
+        border-radius: 10px;
+        display:block;
+    }
+
+    .legend {
+        display:flex;
+        gap:12px;
+        align-items:center;
+        flex-wrap:wrap;
+        margin-top:10px;
+    }
+
+    .legend-item {
+        display:flex;
+        gap:8px;
+        align-items:center;
+        font-size:13px;
+        color:var(--muted);
+    }
+
+    .swatch {
+        width:14px;
+        height:6px;
+        border-radius:3px;
+        display:inline-block;
+    }
+
+    pre#output {
+        background:#0b1220;
+        color:#dbeafe;
+        padding:12px;
+        border-radius:8px;
+        overflow:auto;
+    }
+
+    .sr-only {
+        position: absolute;
+        width:1px;
+        height:1px;
+        padding:0;
+        margin:-1px;
+        overflow:hidden;
+        clip:rect(0,0,0,0);
+        white-space:nowrap;
+        border:0;
+    }
+
+    @media (max-width:720px){
+        .grid { grid-template-columns: 1fr; }
+    }
+</style>
+</head>
+
+<body>
+
+<div class="card" aria-labelledby="sim-title">
+    <h2 id="sim-title">🧬 Simulador Evolutivo — Modelo Wright–Fisher</h2>
+    <p id="sim-desc">Simula deriva genética, seleção, migração e mutação em 3 populações. A interface é acessível e permite rodar múltiplas réplicas, exportar CSV, PNG, SVG, aplicar suavização (média móvel ou Savitzky–Golay), usar RNG com semente para reprodutibilidade e resetar parâmetros.</p>
+
+    <form id="form" onsubmit="return false;" aria-describedby="sim-desc">
+        <div class="grid" role="group" aria-label="Parâmetros de simulação">
+            <div>
+                <label for="p0">Frequência inicial do alelo A</label>
+                <input id="p0" name="p0" type="number" min="0" max="1" step="0.01" value="0.5" aria-label="Frequência inicial do alelo A"/>
+
+                <label for="NA">População A — Tamanho (N)</label>
+                <input id="NA" name="NA" type="number" min="2" step="1" value="300" />
+
+                <label for="NB">População B — Tamanho (N)</label>
+                <input id="NB" name="NB" type="number" min="2" step="1" value="300" />
+
+                <label for="NC">População C — Tamanho (N)</label>
+                <input id="NC" name="NC" type="number" min="2" step="1" value="300" />
+            </div>
+
+            <div>
+                <label for="s">Seleção (s) — favorece alelo A</label>
+                <input id="s" name="s" type="number" step="0.0001" value="0.02" />
+
+                <label for="u">Mutação (u) A ↔ a</label>
+                <input id="u" name="u" type="number" step="0.0000001" value="0.00001" />
+
+                <label for="mig">Migração (m) entre populações</label>
+                <input id="mig" name="mig" type="number" step="0.0001" value="0.01" />
+
+                <label for="gens">Gerações</label>
+                <input id="gens" name="gens" type="number" min="1" step="1" value="200" />
+            </div>
+        </div>
+
+        <div class="grid" style="margin-top:12px;">
+            <div>
+                <label for="replicates">Réplications (réplicas)</label>
+                <input id="replicates" name="replicates" type="number" min="1" max="500" step="1" value="10" />
+                <div style="font-size:12px;color:var(--muted);margin-top:6px;">Aumente para ver variabilidade entre réplicas. Reduza se estiver lento.</div>
+
+                <label for="seed">Semente (opcional) — para reprodutibilidade</label>
+                <input id="seed" name="seed" type="text" placeholder="Ex.: 42 ou minha-semente" />
+                <div style="font-size:12px;color:var(--muted);margin-top:6px;">Deixe em branco para usar Math.random(); se preencher, a simulação será determinística (basta usar a mesma semente).</div>
+            </div>
+
+            <div>
+                <label for="showInd">Mostrar réplicas individuais</label>
+                <div class="row">
+                    <select id="showInd" aria-label="Mostrar réplicas individuais">
+                        <option value="none">Não</option>
+                        <option value="light" selected>Sim — linhas fracas</option>
+                        <option value="dots">Sim — pontos</option>
+                    </select>
+                </div>
+
+                <label for="smoothing">Suavização</label>
+                <div class="row" style="align-items:flex-start;">
+                    <select id="smoothing" aria-label="Método de suavização">
+                        <option value="none">Nenhuma</option>
+                        <option value="movavg">Média móvel</option>
+                        <option value="savgol">Savitzky–Golay</option>
+                    </select>
+                    <input id="smoothWindow" type="number" min="3" step="2" value="5" title="Tamanho da janela (ímpar)" style="width:120px;" />
+                    <input id="savgolOrder" type="number" min="1" max="6" step="1" value="2" title="Ordem do polinômio (apenas para Savitzky–Golay)" style="width:120px;" />
+                </div>
+                <div style="font-size:12px;color:var(--muted);margin-top:6px;">
+                    Janela deve ser ímpar; Savitzky–Golay ajusta um polinômio localmente (recomendado: ordem 2 ou 3). Apenas a média é suavizada; os desvios permanecem sem suavização.
+                </div>
+            </div>
+        </div>
+
+        <div class="controls" role="group" aria-label="Ações">
+            <button id="runBtn" type="button">▶️ Rodar Simulação</button>
+            <button id="resetBtn" class="ghost" type="button">🔄 Resetar</button>
+            <button id="exportCsvBtn" class="ghost" type="button">⬇️ Exportar CSV</button>
+            <button id="exportPngBtn" class="secondary" type="button">🖼️ Exportar PNG</button>
+            <button id="exportSvgBtn" class="ghost" type="button">🧾 Exportar SVG</button>
+            <button id="clearBtn" class="ghost" type="button">🧹 Limpar gráfico</button>
+        </div>
+    </form>
+</div>
+
+<div class="card" aria-labelledby="plot-title">
+    <h2 id="plot-title">📈 Gráfico</h2>
+    <canvas id="plot" role="img" aria-label="Gráfico das frequências do alelo A ao longo do tempo"></canvas>
+
+    <div class="legend" aria-hidden="false">
+        <div class="legend-item"><span class="swatch" style="background:#1e3a8a"></span>Pop A (azul)</div>
+        <div class="legend-item"><span class="swatch" style="background:#ea580c"></span>Pop B (laranja)</div>
+        <div class="legend-item"><span class="swatch" style="background:#15803d"></span>Pop C (verde)</div>
+        <div class="legend-item" style="margin-left:auto;font-weight:600;color:var(--muted)">Média e faixa (±1 σ)</div>
+    </div>
+</div>
+
+<div class="card" aria-labelledby="results-title">
+    <h2 id="results-title">📊 Resultados numéricos</h2>
+    <pre id="output" aria-live="polite">Execute a simulação.</pre>
+</div>
+
+<script>
+/* Acessibilidade: foco visual simples para botões */
+document.querySelectorAll('button, select, input').forEach(el=>{
+    el.addEventListener('focus', ()=> el.style.outline = '3px solid rgba(37,99,235,0.18)');
+    el.addEventListener('blur', ()=> el.style.outline = '');
+});
+
+/* Seeded RNG helpers (xfnv1a + mulberry32) -----------------*/
+/* xfnv1a string hash to 32-bit int */
+function xfnv1a(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+}
+
+/* Mulberry32 PRNG: returns function() -> [0,1) */
+function mulberry32(a) {
+    return function() {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/* Create RNG factory for replicate index */
+function makeRNGFactory(seedStr) {
+    if (seedStr === null || seedStr === undefined || String(seedStr).trim() === "") {
+        // return a function that gives Math.random-based RNGs (non-deterministic)
+        return (repIdx) => (() => Math.random());
+    } else {
+        // base 32-bit seed from string (or numeric string)
+        const base = xfnv1a(String(seedStr));
+        return (repIdx) => {
+            // mix base with replicate index to produce distinct stream per replicate
+            // use 32-bit golden constant to spread bits
+            const mixed = (base + ((repIdx + 0x9e3779b9) >>> 0)) >>> 0;
+            return mulberry32(mixed);
+        };
+    }
+}
+
+/* Funções auxiliares ------------------------*/
+/* Binomial sampling using provided rng */
+function binomial(n, p, rng) {
+    let k = 0;
+    for (let i = 0; i < n; i++) if (rng() < p) k++;
+    return k;
+}
+
+function clamp(v, a=0, b=1){ return Math.max(a, Math.min(b, v)); }
+
+/* Modelo Wright-Fisher para uma réplica ---------------------*/
+function simulateOne(p0, NA, NB, NC, s, u, m, gens, rng) {
+    let pA = p0, pB = p0, pC = p0;
+    const hA = [], hB = [], hC = [];
+
+    for (let g = 0; g <= gens; g++) {
+        hA.push(pA);
+        hB.push(pB);
+        hC.push(pC);
+
+        if (g === gens) break;
+
+        const selA = (pA * (1 + s)) / (1 + s * pA);
+        const selB = (pB * (1 + s)) / (1 + s * pB);
+        const selC = (pC * (1 + s)) / (1 + s * pC);
+
+        let mutA = selA * (1 - u) + (1 - selA) * u;
+        let mutB = selB * (1 - u) + (1 - selB) * u;
+        let mutC = selC * (1 - u) + (1 - selC) * u;
+
+        const avg = (mutA + mutB + mutC) / 3;
+        mutA = (1 - m) * mutA + m * avg;
+        mutB = (1 - m) * mutB + m * avg;
+        mutC = (1 - m) * mutC + m * avg;
+
+        pA = binomial(NA, clamp(mutA), rng) / NA;
+        pB = binomial(NB, clamp(mutB), rng) / NB;
+        pC = binomial(NC, clamp(mutC), rng) / NC;
+    }
+
+    return { hA, hB, hC };
+}
+
+/* Executa múltiplas réplicas e calcula média e desvio-padrão */
+function runSimulations(params, replicates) {
+    const all = { A: [], B: [], C: [] };
+    const gens = params.gens;
+
+    // RNG factory: returns a RNG function for replicate index
+    const rngFactory = makeRNGFactory(params.seed);
+
+    for (let r = 0; r < replicates; r++) {
+        const rng = rngFactory(r);
+        const res = simulateOne(params.p0, params.NA, params.NB, params.NC, params.s, params.u, params.m, params.gens, rng);
+        all.A.push(res.hA);
+        all.B.push(res.hB);
+        all.C.push(res.hC);
+    }
+
+    const mean = { A: [], B: [], C: [] }, sd = { A: [], B: [], C: [] };
+
+    for (let g = 0; g <= gens; g++) {
+        ['A','B','C'].forEach(pop=>{
+            const vals = all[pop].map(arr => arr[g]);
+            const mu = vals.reduce((a,b)=>a+b,0)/vals.length;
+            const variance = vals.reduce((a,b)=>a + (b-mu)*(b-mu),0)/Math.max(1,vals.length-1);
+            const sdev = Math.sqrt(variance);
+            mean[pop].push(mu);
+            sd[pop].push(sdev);
+        });
+    }
+
+    return { all, mean, sd, gens, params };
+}
+
+/* Suavização: média móvel e Savitzky–Golay -----------------*/
+function movingAverage(arr, window) {
+    const w = Math.max(1, Math.floor(window));
+    const half = Math.floor(w/2);
+    const out = new Array(arr.length);
+    for (let i = 0; i < arr.length; i++) {
+        let sum = 0, count = 0;
+        for (let j = i-half; j <= i+half; j++) {
+            let idx = j;
+            // mirror edges
+            if (idx < 0) idx = -idx;
+            if (idx >= arr.length) idx = arr.length - (idx - arr.length) - 1;
+            sum += arr[idx];
+            count++;
+        }
+        out[i] = sum / count;
+    }
+    return out;
+}
+
+/* Linear algebra helpers for small matrices (used by Savitzky–Golay) */
+function zeros(rows, cols) {
+    const m = new Array(rows);
+    for (let i=0;i<rows;i++){ m[i] = new Array(cols).fill(0); }
+    return m;
+}
+
+function transpose(A) {
+    const r = A.length, c = A[0].length;
+    const B = zeros(c,r);
+    for (let i=0;i<r;i++) for (let j=0;j<c;j++) B[j][i] = A[i][j];
+    return B;
+}
+
+function matMul(A, B) {
+    const r = A.length, m = A[0].length, c = B[0].length;
+    const C = zeros(r, c);
+    for (let i=0;i<r;i++) for (let j=0;j<c;j++) {
+        let s = 0;
+        for (let k=0;k<m;k++) s += A[i][k]*B[k][j];
+        C[i][j] = s;
+    }
+    return C;
+}
+
+/* Inverte matriz pequena (n x n) por eliminação gaussiana */
+function invertMatrix(A) {
+    const n = A.length;
+    const M = zeros(n, 2*n);
+    for (let i=0;i<n;i++){
+        for (let j=0;j<n;j++) M[i][j] = A[i][j];
+        M[i][n+i] = 1;
+    }
+    for (let i=0;i<n;i++){
+        // pivot
+        let maxRow = i;
+        for (let r=i+1;r<n;r++) if (Math.abs(M[r][i]) > Math.abs(M[maxRow][i])) maxRow = r;
+        if (Math.abs(M[maxRow][i]) < 1e-12) return null; // singular
+        if (maxRow !== i) { const tmp = M[i]; M[i] = M[maxRow]; M[maxRow] = tmp; }
+        const pivot = M[i][i];
+        for (let j=0;j<2*n;j++) M[i][j] /= pivot;
+        for (let r=0;r<n;r++) if (r !== i) {
+            const mul = M[r][i];
+            for (let j=0;j<2*n;j++) M[r][j] -= mul * M[i][j];
+        }
+    }
+    const inv = zeros(n,n);
+    for (let i=0;i<n;i++) for (let j=0;j<n;j++) inv[i][j] = M[i][n+j];
+    return inv;
+}
+
+/* Savitzky–Golay smoothing: builds convolution coefficients and applies them */
+function savitzkyGolay(arr, window, order) {
+    if (window % 2 === 0) window += 1; // ensure odd
+    const half = Math.floor(window/2);
+    const m = window;
+    const k = order;
+    if (m <= k) return arr.slice(); // cannot fit
+
+    // sample positions: -half ... half
+    const x = [];
+    for (let i=-half;i<=half;i++) x.push(i);
+
+    // Build Vandermonde A (m x (k+1)), A[i][j] = x_i^j
+    const A = zeros(m, k+1);
+    for (let i=0;i<m;i++) for (let j=0;j<=k;j++) A[i][j] = Math.pow(x[i], j);
+
+    // ATA = A^T * A
+    const AT = transpose(A);
+    const ATA = matMul(AT, A);
+
+    const ATAinv = invertMatrix(ATA);
+    if (!ATAinv) return arr.slice(); // fallback
+
+    // Compute coefficients: c = e0^T * ATAinv * AT  -> row vector length m
+    const B = matMul(ATAinv, AT);
+    const c = B[0]; // length m
+
+    // apply convolution with mirrored edges
+    const out = new Array(arr.length);
+    for (let i=0;i<arr.length;i++){
+        let sum = 0;
+        for (let j=0;j<m;j++){
+            let idx = i + (j - half);
+            if (idx < 0) idx = -idx;
+            if (idx >= arr.length) idx = arr.length - (idx - arr.length) - 1;
+            sum += c[j] * arr[idx];
+        }
+        out[i] = sum;
+    }
+    return out;
+}
+
+/* Apply smoothing to mean arrays according to options */
+function applySmoothing(result, method, window, order) {
+    const smoothed = { A: result.mean.A.slice(), B: result.mean.B.slice(), C: result.mean.C.slice() };
+    if (!method || method === 'none') return smoothed;
+    const w = Math.max(3, parseInt(window) || 3);
+    const oddW = (w % 2 === 1) ? w : w+1;
+    if (method === 'movavg') {
+        smoothed.A = movingAverage(result.mean.A, oddW);
+        smoothed.B = movingAverage(result.mean.B, oddW);
+        smoothed.C = movingAverage(result.mean.C, oddW);
+    } else if (method === 'savgol') {
+        const ord = Math.min(6, Math.max(1, parseInt(order) || 2));
+        smoothed.A = savitzkyGolay(result.mean.A, oddW, ord);
+        smoothed.B = savitzkyGolay(result.mean.B, oddW, ord);
+        smoothed.C = savitzkyGolay(result.mean.C, oddW, ord);
+    }
+    return smoothed;
+}
+
+/* Desenho do gráfico (canvas) -----------------------*/
+function drawGraph(result, options={showIndividual:'light', smoothing:'none', window:5, order:2}) {
+    const canvas = document.getElementById("plot");
+    canvas.width = canvas.clientWidth * devicePixelRatio;
+    canvas.height = canvas.clientHeight * devicePixelRatio;
+    canvas.style.width = canvas.clientWidth + "px";
+    canvas.style.height = canvas.clientHeight + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(1,0,0,1,0,0); // reset transform
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
+
+    ctx.clearRect(0,0,W,H);
+
+    const gens = result.gens;
+    const pad = 40;
+    const innerW = W - pad*2;
+    const innerH = H - pad*2;
+
+    const X = (i) => pad + innerW*(i/gens);
+    const Y = (v) => pad + innerH*(1 - clamp(v));
+
+    // gridlines e eixos
+    ctx.strokeStyle = "#e6eefc";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+        const y = pad + innerH*(i/5);
+        ctx.moveTo(pad, y);
+        ctx.lineTo(pad + innerW, y);
+    }
+    ctx.stroke();
+
+    // Eixos com ticks
+    ctx.strokeStyle = "#c9d4f5";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(pad, pad + innerH);
+    ctx.lineTo(pad + innerW, pad + innerH);
+    ctx.moveTo(pad, pad);
+    ctx.lineTo(pad, pad + innerH);
+    ctx.stroke();
+
+    ctx.fillStyle = "#374151";
+    ctx.font = "12px system-ui, Arial";
+    ctx.textAlign = "center";
+    const tickCount = Math.min(10, Math.max(2, Math.floor(gens/10)));
+    for (let i = 0; i <= tickCount; i++) {
+        const gi = Math.round(i * gens / tickCount);
+        const x = X(gi);
+        ctx.fillText(gi.toString(), x, pad + innerH + 18);
+    }
+    ctx.textAlign = "right";
+    for (let i = 0; i <= 5; i++) {
+        const v = i/5;
+        const y = Y(v);
+        ctx.fillText(v.toFixed(2), pad-8, y+4);
+    }
+
+    const colors = { A: "#1e3a8a", B: "#ea580c", C: "#15803d" };
+
+    // Draw individual replicates (if present)
+    if (result.all && options.showIndividual !== 'none') {
+        const alpha = 0.12;
+        const lineW = 1;
+        ['A','B','C'].forEach(pop=>{
+            ctx.strokeStyle = colors[pop];
+            ctx.globalAlpha = (options.showIndividual === 'light') ? alpha : 0.9;
+            ctx.lineWidth = lineW;
+            result.all[pop].forEach(rep => {
+                ctx.beginPath();
+                rep.forEach((v,i)=>{
+                    const x = X(i), y = Y(v);
+                    if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+                });
+                if (options.showIndividual === 'dots') {
+                    ctx.stroke();
+                    rep.forEach((v,i)=>{
+                        ctx.beginPath();
+                        ctx.arc(X(i), Y(v), 1.8, 0, Math.PI*2);
+                        ctx.fillStyle = colors[pop];
+                        ctx.fill();
+                    });
+                } else {
+                    ctx.stroke();
+                }
+            });
+        });
+        ctx.globalAlpha = 1.0;
+    }
+
+    // Compute smoothed means for plotting (only means are smoothed)
+    const smoothedMeans = applySmoothing(result, options.smoothing, options.window, options.order);
+
+    // Draw mean line and shaded +/-1 sd
+    ['A','B','C'].forEach(pop=>{
+        const mean = smoothedMeans[pop];
+        const sd = result.sd[pop];
+
+        ctx.beginPath();
+        for (let i = 0; i <= gens; i++) {
+            const x = X(i);
+            const y = Y(clamp(mean[i] + sd[i]));
+            if (i==0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        }
+        for (let i = gens; i >= 0; i--) {
+            const x = X(i);
+            const y = Y(clamp(mean[i] - sd[i]));
+            ctx.lineTo(x,y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = hexToRgba(colors[pop], 0.12);
+        ctx.fill();
+
+        ctx.beginPath();
+        for (let i = 0; i <= gens; i++) {
+            const x = X(i), y = Y(mean[i]);
+            if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        }
+        ctx.strokeStyle = colors[pop];
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+    });
+
+    // Save last SVG representation (for export) using same data & options
+    lastResult.svg = generateSVG(result, options, {width: W, height: H, pad});
+}
+
+/* Utils */
+function hexToRgba(hex, alpha=1){
+    const h = hex.replace('#','');
+    const bigint = parseInt(h,16);
+    const r = (bigint >> 16) & 255;
+    const g = (bigint >> 8) & 255;
+    const b = bigint & 255;
+    return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/* CSV Export */
+function exportCSV(result) {
+    const gens = result.gens;
+    const reps = result.all.A.length;
+    const header = ['gen'];
+    for (let r=0;r<reps;r++) header.push(`A_rep${r+1}`);
+    header.push('A_mean','A_sd');
+    for (let r=0;r<reps;r++) header.push(`B_rep${r+1}`);
+    header.push('B_mean','B_sd');
+    for (let r=0;r<reps;r++) header.push(`C_rep${r+1}`);
+    header.push('C_mean','C_sd');
+
+    const rows = [header.join(',')];
+    for (let g=0; g<=gens; g++) {
+        const row = [g];
+        for (let r=0;r<reps;r++) row.push(result.all.A[r][g].toFixed(6));
+        row.push(result.mean.A[g].toFixed(6), result.sd.A[g].toFixed(6));
+        for (let r=0;r<reps;r++) row.push(result.all.B[r][g].toFixed(6));
+        row.push(result.mean.B[g].toFixed(6), result.sd.B[g].toFixed(6));
+        for (let r=0;r<reps;r++) row.push(result.all.C[r][g].toFixed(6));
+        row.push(result.mean.C[g].toFixed(6), result.sd.C[g].toFixed(6));
+        rows.push(row.join(','));
+    }
+
+    const csv = rows.join('\n');
+    const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const now = new Date().toISOString().replace(/[:.]/g,'-');
+    a.download = `wright_fisher_${now}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+/* Generate an SVG string from the result (matching canvas look) */
+function generateSVG(result, options, dims={width:600,height:340,pad:40}) {
+    const W = dims.width, H = dims.height, pad = dims.pad;
+    const gens = result.gens;
+    const innerW = W - pad*2;
+    const innerH = H - pad*2;
+    const X = (i) => pad + innerW*(i/gens);
+    const Y = (v) => pad + innerH*(1 - clamp(v));
+    const colors = { A: "#1e3a8a", B: "#ea580c", C: "#15803d" };
+
+    const smoothedMeans = applySmoothing(result, options.smoothing, options.window, options.order);
+
+    let svg = '';
+    svg += `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+    svg += `<rect width="100%" height="100%" fill="white"/>`;
+
+    // grid lines
+    svg += `<g stroke="#e6eefc" stroke-width="1">`;
+    for (let i=0;i<=5;i++){
+        const y = pad + innerH*(i/5);
+        svg += `<line x1="${pad}" y1="${y}" x2="${pad + innerW}" y2="${y}"/>`;
+    }
+    svg += `</g>`;
+
+    // axes
+    svg += `<g stroke="#c9d4f5" stroke-width="1.2">`;
+    svg += `<line x1="${pad}" y1="${pad+innerH}" x2="${pad+innerW}" y2="${pad+innerH}"/>`;
+    svg += `<line x1="${pad}" y1="${pad}" x2="${pad}" y2="${pad+innerH}"/>`;
+    svg += `</g>`;
+
+    // shaded areas +/- sd and mean polylines
+    ['A','B','C'].forEach(pop=>{
+        const mean = smoothedMeans[pop];
+        const sd = result.sd[pop];
+
+        const topPoints = mean.map((m,i)=> [X(i), Y(clamp(m + sd[i]))]);
+        const bottomPoints = mean.map((m,i)=> [X(i), Y(clamp(m - sd[i]))]);
+        const topPath = topPoints.map(p=>p.join(',')).join(' ');
+        const bottomPath = bottomPoints.reverse().map(p=>p.join(',')).join(' ');
+
+        svg += `<polygon points="${topPath} ${bottomPath}" fill="${hexToRgba(colors[pop], 0.12)}" stroke="none"/>`;
+
+        const meanPts = mean.map((m,i)=> `${X(i)},${Y(m)}`).join(' ');
+        svg += `<polyline points="${meanPts}" fill="none" stroke="${colors[pop]}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    });
+
+    // ticks labels (x)
+    svg += `<g font-family="system-ui, Arial" font-size="12" fill="#374151" text-anchor="middle">`;
+    const tickCount = Math.min(10, Math.max(2, Math.floor(gens/10)));
+    for (let i=0;i<=tickCount;i++){
+        const gi = Math.round(i * gens / tickCount);
+        svg += `<text x="${X(gi)}" y="${pad+innerH+18}">${gi}</text>`;
+    }
+    svg += `</g>`;
+
+    // y ticks
+    svg += `<g font-family="system-ui, Arial" font-size="12" fill="#374151" text-anchor="end">`;
+    for (let i=0;i<=5;i++){
+        const v = i/5;
+        const y = Y(v);
+        svg += `<text x="${pad-8}" y="${y+4}">${v.toFixed(2)}</text>`;
+    }
+    svg += `</g>`;
+
+    svg += `</svg>`;
+    return svg;
+}
+
+/* Export PNG from canvas */
+function exportPNG() {
+    const canvas = document.getElementById('plot');
+    if (!canvas) return;
+    const mime = 'image/png';
+    const dataUrl = canvas.toDataURL(mime);
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    const now = new Date().toISOString().replace(/[:.]/g,'-');
+    a.download = `wright_fisher_${now}.png`;
+    a.click();
+}
+
+/* Export SVG string as file */
+function exportSVG() {
+    if (!lastResult || !lastResult.svg) {
+        alert("Execute a simulação para gerar o SVG antes de exportar.");
+        return;
+    }
+    const svg = lastResult.svg;
+    const blob = new Blob([svg], {type: 'image/svg+xml;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const now = new Date().toISOString().replace(/[:.]/g,'-');
+    a.download = `wright_fisher_${now}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+/* UI wiring ---------------------------*/
+const runBtn = document.getElementById('runBtn');
+const resetBtn = document.getElementById('resetBtn');
+const exportCsvBtn = document.getElementById('exportCsvBtn');
+const exportPngBtn = document.getElementById('exportPngBtn');
+const exportSvgBtn = document.getElementById('exportSvgBtn');
+const clearBtn = document.getElementById('clearBtn');
+const output = document.getElementById('output');
+
+function readParams() {
+    const p0 = parseFloat(document.getElementById('p0').value) || 0.5;
+    const NA = Math.max(2, parseInt(document.getElementById('NA').value) || 300);
+    const NB = Math.max(2, parseInt(document.getElementById('NB').value) || 300);
+    const NC = Math.max(2, parseInt(document.getElementById('NC').value) || 300);
+    const s = parseFloat(document.getElementById('s').value) || 0.0;
+    const u = parseFloat(document.getElementById('u').value) || 0.0;
+    const m = parseFloat(document.getElementById('mig').value) || 0.0;
+    const gens = Math.max(1, parseInt(document.getElementById('gens').value) || 200);
+    const replicates = Math.max(1, parseInt(document.getElementById('replicates').value) || 1);
+    const showInd = document.getElementById('showInd').value;
+    const smoothing = document.getElementById('smoothing').value;
+    const smoothWindow = Math.max(3, parseInt(document.getElementById('smoothWindow').value) || 5);
+    const savgolOrder = Math.max(1, parseInt(document.getElementById('savgolOrder').value) || 2);
+    const seed = document.getElementById('seed').value;
+
+    return {p0, NA, NB, NC, s, u, m, gens, replicates, showInd, smoothing, smoothWindow, savgolOrder, seed};
+}
+
+let lastResult = null;
+
+runBtn.addEventListener('click', ()=>{
+    const params = readParams();
+
+    // basic validation for smoothing window
+    if ((params.smoothing === 'movavg' || params.smoothing === 'savgol') && (params.smoothWindow % 2 === 0)) {
+        params.smoothWindow += 1; // ensure odd
+    }
+    // disable while running
+    runBtn.disabled = true;
+    runBtn.textContent = "⏳ Simulando...";
+    output.textContent = "Simulando — aguarde... (pode demorar dependendo do número de réplicas)";
+
+    setTimeout(()=>{
+        const result = runSimulations(params, params.replicates);
+        // attach some meta so export can use
+        result.params = params;
+        lastResult = result;
+        drawGraph(result, {showIndividual: params.showInd, smoothing: params.smoothing, window: params.smoothWindow, order: params.savgolOrder});
+
+        const last = result.gens;
+        const a_mean = result.mean.A[last];
+        const b_mean = result.mean.B[last];
+        const c_mean = result.mean.C[last];
+        const a_sd = result.sd.A[last];
+        const b_sd = result.sd.B[last];
+        const c_sd = result.sd.C[last];
+
+        const seedInfo = (params.seed && String(params.seed).trim() !== "") ? `Usando semente: "${params.seed}"` : "Sem semente (Math.random)";
+
+        output.textContent =
+`Frequências finais do alelo A (média ± sd) na geração ${last}:
+Pop A: ${a_mean.toFixed(4)} ± ${a_sd.toFixed(4)}
+Pop B: ${b_mean.toFixed(4)} ± ${b_sd.toFixed(4)}
+Pop C: ${c_mean.toFixed(4)} ± ${c_sd.toFixed(4)}
+
+Distâncias genéticas (média absoluta):
+A-B: ${Math.abs(a_mean - b_mean).toFixed(4)}
+A-C: ${Math.abs(a_mean - c_mean).toFixed(4)}
+B-C: ${Math.abs(b_mean - c_mean).toFixed(4)}
+
+${seedInfo}
+Suavização (aplicada somente às médias): ${params.smoothing} (janela=${params.smoothWindow}, ordem=${params.savgolOrder})
+`;
+
+        runBtn.disabled = false;
+        runBtn.textContent = "▶️ Rodar Simulação";
+    }, 20);
+});
+
+exportCsvBtn.addEventListener('click', ()=>{
+    if (!lastResult) {
+        alert("Execute a simulação antes de exportar.");
+        return;
+    }
+    exportCSV(lastResult);
+});
+
+exportPngBtn.addEventListener('click', ()=>{
+    if (!lastResult) {
+        alert("Execute a simulação antes de exportar.");
+        return;
+    }
+    exportPNG();
+});
+
+exportSvgBtn.addEventListener('click', ()=>{
+    if (!lastResult) {
+        alert("Execute a simulação antes de exportar.");
+        return;
+    }
+    exportSVG();
+});
+
+resetBtn.addEventListener('click', ()=>{
+    document.getElementById('p0').value = "0.5";
+    document.getElementById('NA').value = "300";
+    document.getElementById('NB').value = "300";
+    document.getElementById('NC').value = "300";
+    document.getElementById('s').value = "0.02";
+    document.getElementById('u').value = "0.00001";
+    document.getElementById('mig').value = "0.01";
+    document.getElementById('gens').value = "200";
+    document.getElementById('replicates').value = "10";
+    document.getElementById('showInd').value = "light";
+    document.getElementById('smoothing').value = "none";
+    document.getElementById('smoothWindow').value = "5";
+    document.getElementById('savgolOrder').value = "2";
+    document.getElementById('seed').value = "";
+    output.textContent = "Parâmetros resetados. Execute a simulação.";
+});
+
+clearBtn.addEventListener('click', ()=>{
+    const canvas = document.getElementById('plot');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    output.textContent = "Gráfico limpo. Execute a nova simulação.";
+    lastResult = null;
+});
+
+/* Inicializa com gráfico em branco */
+(function init(){
+    const canvas = document.getElementById("plot");
+    canvas.width = canvas.clientWidth * devicePixelRatio;
+    canvas.height = canvas.clientHeight * devicePixelRatio;
+    canvas.style.width = canvas.clientWidth + "px";
+    canvas.style.height = canvas.clientHeight + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.scale(devicePixelRatio,devicePixelRatio);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);
+})();
+</script>
+
+</body>
+</html>
